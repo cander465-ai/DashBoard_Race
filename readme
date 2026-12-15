@@ -1,0 +1,22 @@
+ Prediction Explanation:
+	/sequential will take ~3500 ms (\(800 + 1200 + 1500\)) because each await blocks execution until the previous timer finishes.
+	/parallel will take ~1500 ms (\(\max(800, 1200, 1500)\)) because all three timers start at the same time, so the route only waits as long as the single slowest task.
+ Sample Results Table :
+
+Route	My prediction	Run 1	Run 2	Run 3
+/sequential	~3500 ms	3504.12 ms	3502.85 ms	3505.40 ms
+/parallel	~1500 ms	1502.30 ms	1501.78 ms	1503.11 ms
+
+
+1. Sequential vs. Parallel LoadingAt server.js (/parallel route), I used Promise.all to start all three data fetches concurrently because none of the three panels depend on the output of another, cutting load time from ~3500 ms down to ~1500 ms. The alternative was awaiting each function sequentially as in /sequential, and I rejected it because adding latencies together makes the user wait more than twice as long for independent data. I checked this by measuring both routes with performance.now() across three runs each.
+
+2. Placement of try/catch and Express Error HandlingAt server.js (inside fetchExtra and wrapping the /parallel route handler), I used try/catch in two distinct layers because non-critical errors need to be caught and converted into fallback objects locally, while critical errors need to be caught and passed to next(err). The alternative was putting a single try/catch around Promise.all without wrapping individual extra promises, and I rejected it because Promise.all fails fast and would discard valid data from healthy panels when an extra fails. I checked this by reading the Express Error Handling guide (noting that Express 4 requires explicit next(err) inside async functions to avoid unhandled promise rejections, whereas Express 5 forwards rejected async promises automatically) and by testing failChance = 1 on both an extra and the critical source.
+
+3. Critical Panel vs. ExtrasAt server.js (/parallel route), I used an unwrapped getBellSchedule() call as the critical data source while wrapping getAnnouncements() and getLunchMenu() in fetchExtra() because a school dashboard is unusable if students do not know class times, whereas missing lunch or announcements is only a minor inconvenience. The alternative was treating all three panels as equally critical (crashing the whole page if lunch failed) or treating all three as optional (rendering an empty shell if everything failed), and I rejected both because graceful degradation provides the best user experience without masking total system failure. I checked this by setting failChance = 1 on getLunchMenu (verifying the page rendered with an "unavailable" notice) and then on getBellSchedule (verifying a 503 status and error.ejs rendered).
+
+Reflection :
+ Awaiting one call after another is the right choice when Call B depends on data returned by Call A (a data dependency). For example, in an API project with user authentication and orders, you must first await getUserByToken(token) to retrieve the user.id, and only then can you call await getOrdersByUserId(user.id)—you cannot start the second query in parallel without knowing which user ID to query.
+Promise.all operates with "fail-fast" behavior: as soon as any single promise in the input array rejects, Promise.all immediately rejects with that error, throwing an exception at the await line. Because that exception jumps straight to the catch block (or crashes the route), the resolved values from the other healthy promises are never assigned or passed to res.render().
+
+ 
+
