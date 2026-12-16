@@ -1,4 +1,4 @@
-// server.js
+ // server.js
 const express = require("express");
 const path = require("path");
 const {
@@ -87,6 +87,6 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
+  console.log(`Server running at http://localhost:${PORT}/parallel`);
 });
 
